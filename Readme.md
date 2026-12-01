@@ -65,6 +65,17 @@ python3 -m librelane ./test/spm/config.yaml --run-tag test --flow DifettoTest --
   --with-initial-state ./test/spm/runs/pnr/*-difetto-chain/state_out.json
 ```
 
+## Running against OpenROAD master
+
+`nix develop` provides the OpenROAD revision this project pins, patched with
+[`nix/ord-scan_opt.patch`](./nix/ord-scan_opt.patch) to provide `scan_opt`.
+
+OpenROAD has since upstreamed a much larger scan optimizer, but only after
+moving to a Bazel-only build and dropping both `openroad -python` and the
+OpenSTA corner API that LibreLane is written against. To run the flow against
+master anyway, see [`ord_master/`](./ord_master/Readme.md); it needs no changes
+to this repo and leaves the pinned route working.
+
 # Current Limitations
 
 * No support for a different "test" SDC for chain and signoff

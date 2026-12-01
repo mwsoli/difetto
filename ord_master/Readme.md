@@ -13,6 +13,30 @@ patches OpenROAD; the patch is simply unnecessary on master.
 What *is* needed is on the LibreLane side, because master changed three things
 LibreLane still depends on. This directory holds the glue.
 
+## Quick start
+
+```bash
+# 1. the PDK revision LibreLane pins, into the default root (~/.ciel)
+ciel enable --pdk sky130 8afc8346a57fe1ab7934ba5a6056ea8b43078e71
+
+# 2. OpenROAD master — submodules are mandatory, bazelisk is not installed
+git clone https://github.com/The-OpenROAD-Project/OpenROAD.git ~/work/ord-master
+cd ~/work/ord-master && git submodule update --init --recursive --depth 1
+nix shell nixpkgs#bazelisk --command \
+  bazelisk build --jobs=4 //:openroad //python/openroad:openroad_wheel //:openroad-qt
+
+# 3. the glue, from inside difetto's dev shell
+cd /path/to/difetto && nix develop
+./ord_master/setup.sh ~/work/ord-master
+
+# 4. run
+export PATH=~/work/ord-master/wrapper:$PATH
+BENCH_CORES=4 python3 bench/benchmark.py 's27'
+```
+
+Each step is expanded below. To go back to the pinned OpenROAD, drop the
+wrapper from `PATH`; nothing else changes.
+
 ## Building OpenROAD
 
 OpenROAD removed its CMake build on 2026-11-01 (`1ae778b`); the top-level
