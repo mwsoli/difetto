@@ -19,15 +19,38 @@ OpenROAD removed its CMake build on 2026-11-01 (`1ae778b`); the top-level
 `CMakeLists.txt` is now a `FATAL_ERROR` stub pointing at Bazel. Submodules must
 be checked out or analysis fails with `no such package 'openroad/sta'`.
 
+Neither difetto's dev shell nor a typical distro provides `bazelisk`, so pull it
+in for the build:
+
 ```bash
 git clone https://github.com/The-OpenROAD-Project/OpenROAD.git ~/work/ord-master
 cd ~/work/ord-master
 git submodule update --init --recursive --depth 1
-bazelisk build //:openroad //python/openroad:openroad_wheel //:openroad-qt
+nix shell nixpkgs#bazelisk --command \
+  bazelisk build --jobs=4 //:openroad //python/openroad:openroad_wheel //:openroad-qt
 ```
 
 `//:openroad` has no GUI. difetto's `OpenROAD.DumpCongestionHeatmap` passes
 `-gui`, so `//:openroad-qt` is required too.
+
+Budget roughly an hour on 20 cores (~32 min for the first two targets, ~16 for
+`-qt`, much of it served from the remote cache), about 2.5 GB in the checkout
+and another 2.6 GB in `~/.cache/bazel`. Lower `--jobs` if memory is tight; the
+Qt and or-tools translation units are the heavy ones.
+
+## Installing the PDK
+
+`bench/benchmark.py` passes only `pdk`/`scl` to the flow, so LibreLane resolves
+the PDK root itself: `$PDK_ROOT`, falling back to `~/.ciel`. If neither holds a
+complete PDK the flow fails with *"The PDK sky130A was not found"*. Install the
+revision LibreLane pins in `librelane/pdk_hashes.yaml`:
+
+```bash
+ciel enable --pdk sky130 8afc8346a57fe1ab7934ba5a6056ea8b43078e71
+```
+
+That uses the default root, `~/.ciel`, and then `PDK_ROOT` need not be set at
+all. Pass `--pdk-root` to install elsewhere, and export `PDK_ROOT` to match.
 
 ## Setting up
 
