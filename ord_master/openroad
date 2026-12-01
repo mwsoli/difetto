@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Stand-in for `openroad` that lets LibreLane and difetto drive a Bazel-built
+# OpenROAD master. Install it on PATH ahead of the nix openroad; setup.sh puts
+# it at <ord-root>/wrapper/openroad, and it locates everything else relative to
+# itself, so there is nothing machine-specific to edit.
+#
+# Three things master changed that LibreLane still depends on:
+#
+#   1. `-python` was removed (openroad/Main.cc errors out and exits 1). The
+#      Python API ships as a wheel now, so those invocations are handed to a
+#      venv holding it. LibreLane uses -python for every OdbpyStep (steps/odb.py)
+#      and for STAPostPNR (steps/openroad.py).
+#   2. //:openroad has no GUI, but difetto's OpenROAD.DumpCongestionHeatmap
+#      passes -gui, which needs the separately built //:openroad-qt.
+#   3. The bundled OpenSTA fork replaced the corner API LibreLane's Tcl is
+#      written against, so SCRIPTS_DIR points at a patched copy of LibreLane's
+#      scripts carrying sta3_compat.tcl.
+set -euo pipefail
+
+self="$(readlink -f "${BASH_SOURCE[0]}")"
+ORD_ROOT="${ORD_ROOT:-$(dirname "$(dirname "$self")")}"
+
+ORD_REAL="${ORD_REAL:-$ORD_ROOT/bazel-bin/openroad/openroad}"
+ORD_QT="${ORD_QT:-$ORD_ROOT/bazel-bin/openroad-qt}"
+ORD_PY="${ORD_PY:-$ORD_ROOT/venv/bin/python3}"
+
+export SCRIPTS_DIR="${LLN_SCRIPTS_DIR:-$ORD_ROOT/librelane-scripts}"
+
+want_python=0
+want_gui=0
+for a in "$@"; do
+  case "$a" in
+    -python) want_python=1 ;;
+    -gui)    want_gui=1 ;;
+  esac
+done
+
+if [ "$want_python" -eq 0 ]; then
+  if [ "$want_gui" -eq 1 ]; then
+    if [ ! -x "$ORD_QT" ]; then
+      echo "openroad wrapper: $ORD_QT missing; build it with" >&2
+      echo "  bazelisk build //:openroad-qt" >&2
+      exit 1
+    fi
+    # Benchmark runs have no display; Qt6 has to be told so explicitly.
+    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
+    exec "$ORD_QT" "$@"
+  fi
+  exec "$ORD_REAL" "$@"
+fi
+
+# -python: hand the script to the wheel venv. Everything from the script path
+# onwards is the script's own argv; the flags before it belong to openroad.
+script_args=()
+seen_python=0
+skip_next=0
+for a in "$@"; do
+  if [ "$skip_next" -eq 1 ]; then skip_next=0; continue; fi
+  if [ "$seen_python" -eq 1 ]; then script_args+=("$a"); continue; fi
+  case "$a" in
+    -python)       seen_python=1 ;;
+    -metrics|-log) skip_next=1 ;;  # or_metrics_out.json is optional for OdbpyStep
+    *)             ;;              # -exit, -no_splash, -gui: meaningless here
+  esac
+done
+
+exec "$ORD_PY" "${script_args[@]}"
