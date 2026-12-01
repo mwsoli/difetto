@@ -67,7 +67,7 @@ if { $::env(DFT_SCAN_OPT) } {
     close $yaml_out
 
     puts "\[INFO\] Running optimizations…"
-    scan_opt
+    scan_opt -rebalance_chains
 }
 
 puts "\[INFO\] Writing chains in a YAML format…"
